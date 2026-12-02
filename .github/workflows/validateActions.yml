@@ -23,8 +23,8 @@ jobs:
         name: Check whether the PR changes files this job checks
         id: changes
         run: |
-          # Deleted files are left out because there is nothing left to check
-          if ! CHANGED_FILES="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[] | select(.status != "removed") | .filename | select(test(env.CHANGED_FILES_PATTERN))')"; then
+          # Deleted files count too, because removing an action or the actionlint config can break the files that remain
+          if ! CHANGED_FILES="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[] | .filename | select(test(env.CHANGED_FILES_PATTERN))')"; then
             echo "::warning::Could not list the PR's files, so this check will run anyway"
             echo "HAS_CHANGES=true" >> "$GITHUB_OUTPUT"
             exit 0
