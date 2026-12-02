@@ -60,14 +60,21 @@ jobs:
         run: npm ci --omit=dev
         working-directory: GitHub-Actions
 
+      # Event values come in through env, so bash reads them as data. A branch name can hold quotes and shell syntax,
+      # so never expand ${{ github.event.* }} inside the run text.
       - name: Verify peer review
         run: >-
           npm run verify-peer-review --
-          --owner '${{ github.event.pull_request.base.repo.owner.login }}'
-          --repo '${{ github.event.pull_request.base.repo.name }}'
-          --pull-request-number '${{ github.event.pull_request.number }}'
-          --target-branch '${{ github.event.pull_request.base.ref }}'
-          --actor-type '${{ github.event.sender.type }}'
+          --owner "$OWNER"
+          --repo "$REPO"
+          --pull-request-number "$PR_NUMBER"
+          --target-branch "$TARGET_BRANCH"
+          --actor-type "$ACTOR_TYPE"
         working-directory: GitHub-Actions
         env:
           GITHUB_TOKEN: ${{ steps.generateAppToken.outputs.token }}
+          OWNER: ${{ github.event.pull_request.base.repo.owner.login }}
+          REPO: ${{ github.event.pull_request.base.repo.name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
+          ACTOR_TYPE: ${{ github.event.sender.type }}
