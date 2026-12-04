@@ -107,7 +107,6 @@ async function evaluatePeerReview(gitHubUtils: GitHubUtils, input: PeerReviewInp
         htmlURL: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
     });
 
-    // Ruleset workflows aren't rerun when a PR's base branch changes, so every base must require peer review.
     const branchRequiredApprovingReviewCount = await gitHubUtils.getRequiredApprovingReviewCount({owner, repo, baseRef: targetBranch});
     const requiredApprovingReviewCount = Math.max(branchRequiredApprovingReviewCount, 1);
 

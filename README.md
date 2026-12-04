@@ -47,13 +47,13 @@ jobs:
 
 Org-level ruleset workflow that verifies pull requests have an independent employee approval — e.g. blocking cases where an employee self-approves a pull request they asked Melvin to create.
 
-Configure it to run via an org [ruleset](#rulesets) that requires this workflow on `pull_request_target` events for all base branches. See the Rulesets section below for caveats.
+Configure it to run via an org [ruleset](#rulesets) that requires this workflow on `pull_request_target` events. See the Rulesets section below for caveats.
 
-The ruleset sources the workflow YAML from `Expensify/GitHub-Actions@main`. The workflow checks out the default branch of `Expensify/GitHub-Actions` (`main`) for the verification script and reads pull request metadata through the GitHub API. It never checks out or executes code from the pull request head.
+The check only reads GitHub pull request metadata via the API; it does not checkout or execute code from the pull request branch. The ruleset loads the workflow YAML from `GitHub-Actions@main`, and only `GitHub-Actions@main` is checked out.
 
 This workflow requires a GitHub App token with read access for repository metadata, pull requests, organization members, and branch administration. It uses the Peer Review Checker app ID `3877737` and the org secret `PEER_REVIEW_CHECKER_PRIVATE_KEY` to generate that token.
 
-- The check requires at least one independent eligible approval, including when the base branch has no configured review requirement. Higher branch requirements still apply, and bot-only pull requests require at least two independent eligible approvals.
+- The check requires at least one independent eligible approval, even if the target branch requires zero approving reviews.
 - If branch protection cannot be read — missing permissions, an API error, an unknown branch, or a response the script can't interpret — the check fails rather than assuming a review count.
 - Co-authors of bot-authored commits count as authors. Each `Co-authored-by` email is resolved to a login from the `users.noreply.github.com` pattern, or otherwise by asking GitHub which user has verified that email. The check fails if an email can't be resolved either way.
 

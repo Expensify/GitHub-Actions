@@ -47,8 +47,10 @@ type BranchProtectionResponse = {
  * - `rules` (or `rules.nodes`) coming back null/absent means no ruleset currently targets this ref; that's a real
  *   answer too, so we fall back to whatever branch protection alone requires.
  *
- * We throw rather than guess when a rule reports a non-numeric review count or when active rules exceed the single
- * page we fetch (see `rules(first: 100)` below). Ignoring later pages could hide a higher review requirement.
+ * We throw rather than guess whenever
+ * a rule we can read reports a non-numeric review count, or whenever there are more active rules than the single
+ * page we fetch can hold (see `rules(first: 100)` below) - silently ignoring rules past the first page could hide a
+ * higher review requirement on the next page.
  */
 async function getRequiredApprovingReviewCount(client: GitHubAPIClient, {owner, repo, baseRef}: {owner: string; repo: string; baseRef: string}): Promise<number> {
     let response: BranchProtectionResponse;
