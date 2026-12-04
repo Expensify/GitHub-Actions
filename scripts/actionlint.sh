@@ -215,8 +215,7 @@ if ! "$ACTIONLINT_PATH" \
     --tool shellcheck=shellcheck \
     --no-tool ruff \
     --ignore missing-permissions \
-    --ignore script-interpolation/unknown-script-value \
-    --ignore script-injection/secret-interpolation; then
+    --ignore script-interpolation/unknown-script-value; then
     error "Workflows did not pass actionlint :("
     exit 1
 fi
