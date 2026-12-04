@@ -1,4 +1,4 @@
-// Note: if you are updating this set, please update it in PHP as well: https://github.com/Expensify/Web-Expensify/blob/d5d74f1ba73deed0379ff5b9f57376213a8b02bf/lib/Github/Utils.php#L51
+// Note: if you are updating this set, please update it in .github/workflows/verifyPeerReview.yml and in PHP as well: https://github.com/Expensify/Web-Expensify/blob/d5d74f1ba73deed0379ff5b9f57376213a8b02bf/lib/Github/Utils.php#L51
 const KNOWN_BOT_USERS = new Set(['CLABotify', 'MelvinBot', 'OSBotify', 'botify', 'exfy-zapier']);
 
 type ActorType = 'Bot' | 'User';

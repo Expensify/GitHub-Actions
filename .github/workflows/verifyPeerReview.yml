@@ -1,4 +1,4 @@
-# This workflow is intended to be triggered by Rulesets for all PRs in the Expensify org to enforce that all code against protected branches is peer-reviewed.
+# This workflow is intended to be triggered by Rulesets for all PRs in the Expensify org to enforce that all code bots open against protected branches is peer-reviewed.
 #
 # Security model:
 #   - pull_request_target runs this workflow file from the base branch, not the PR head.
@@ -22,6 +22,12 @@ permissions:
 jobs:
   verifyPeerReview:
     name: Check independent approval
+
+    # Skip PRs that a human opened, so they use no runner time.
+    # Keep the bot logins in sync with scripts/libs/GitHubUtils/isBotUser.ts.
+    if: >-
+      github.event.pull_request.user.type == 'Bot'
+      || contains(fromJSON('["CLABotify", "MelvinBot", "OSBotify", "botify", "exfy-zapier"]'), github.event.pull_request.user.login)
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     steps:
       # v3.2.0
