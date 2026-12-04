@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 
+import type {GitHubUtils} from '../scripts/libs/GitHubUtils';
 import VerifyPeerReview from '../scripts/verifyPeerReview';
 import createFakeGitHubUtils from './createFakeGitHubUtils';
 
@@ -8,7 +9,12 @@ const ORIGINAL_ARGV = process.argv;
 
 describe('main CLI parsing', () => {
     let originalExit: typeof process.exit;
-    const fakeGitHubUtils = createFakeGitHubUtils({getRequiredApprovingReviewCount: async () => 0});
+    const fakeGitHubUtils = createFakeGitHubUtils({
+        getLatestApprovers: async () => ['MonilBhavsar'],
+        getTeamMemberLogins: async () => new Set(['MonilBhavsar']),
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- narrow test fixture standing in for the full Octokit commit type
+        listPullRequestCommits: async () => [{author: {login: 'AndrewGable'}}] as unknown as Awaited<ReturnType<GitHubUtils['listPullRequestCommits']>>,
+    });
 
     beforeEach(() => {
         process.argv = ['tsx', 'scripts/verifyPeerReview.ts'];

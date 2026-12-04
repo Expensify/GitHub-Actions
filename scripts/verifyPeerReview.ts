@@ -107,13 +107,9 @@ async function evaluatePeerReview(gitHubUtils: GitHubUtils, input: PeerReviewInp
         htmlURL: `https://github.com/${owner}/${repo}/pull/${prNumber}`,
     });
 
-    const requiredApprovingReviewCount = await gitHubUtils.getRequiredApprovingReviewCount({owner, repo, baseRef: targetBranch});
-    if (requiredApprovingReviewCount === 0) {
-        return {
-            status: 'pass',
-            reason: `${prSlug} targets ${targetBranch}, which does not require approving reviews.`,
-        };
-    }
+    // Ruleset workflows aren't rerun when a PR's base branch changes, so every base must require peer review.
+    const branchRequiredApprovingReviewCount = await gitHubUtils.getRequiredApprovingReviewCount({owner, repo, baseRef: targetBranch});
+    const requiredApprovingReviewCount = Math.max(branchRequiredApprovingReviewCount, 1);
 
     const commitCount = await gitHubUtils.getPullRequestCommitCount({owner, repo, number: prNumber});
     if (commitCount > MAX_VERIFIABLE_COMMITS) {
