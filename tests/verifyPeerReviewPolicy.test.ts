@@ -92,10 +92,27 @@ describe('verifyPeerReview', () => {
             });
         }
 
-        it('passes when branch requires no approving reviews', async () => {
-            const gitHubUtils = createBaseFakeGitHubUtils({getRequiredApprovingReviewCount: async () => 0});
+        it('fails without independent approval when the base branch requires zero approvals', async () => {
+            const gitHubUtils = createBaseFakeGitHubUtils({
+                getRequiredApprovingReviewCount: async () => 0,
+                listPullRequestCommits: mockCommits([makeCommit('AndrewGable')]),
+            });
 
-            const result = await VerifyPeerReview.evaluatePeerReview(gitHubUtils, BASE_INPUT);
+            const result = await VerifyPeerReview.evaluatePeerReview(gitHubUtils, {...BASE_INPUT, targetBranch: 'feature'});
+
+            assert.equal(result.status, 'fail');
+            assert.ok(result.error instanceof WorkflowError);
+            assert.equal(result.error.title, 'Missing independent peer review');
+        });
+
+        it('passes with one independent approval when the base branch requires zero approvals', async () => {
+            const gitHubUtils = createBaseFakeGitHubUtils({
+                getRequiredApprovingReviewCount: async () => 0,
+                getLatestApprovers: async () => ['MonilBhavsar'],
+                listPullRequestCommits: mockCommits([makeCommit('AndrewGable')]),
+            });
+
+            const result = await VerifyPeerReview.evaluatePeerReview(gitHubUtils, {...BASE_INPUT, targetBranch: 'feature'});
 
             assert.equal(result.status, 'pass');
         });

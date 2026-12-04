@@ -47,7 +47,7 @@ type BranchProtectionResponse = {
  * - `rules` (or `rules.nodes`) coming back null/absent means no ruleset currently targets this ref; that's a real
  *   answer too, so we fall back to whatever branch protection alone requires.
  *
- * Since callers treat 0 as "this branch may merge without any approving review", we throw rather than guess whenever
+ * We throw rather than guess whenever
  * a rule we can read reports a non-numeric review count, or whenever there are more active rules than the single
  * page we fetch can hold (see `rules(first: 100)` below) - silently ignoring rules past the first page could hide a
  * higher review requirement on the next page.
