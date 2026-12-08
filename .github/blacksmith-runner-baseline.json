@@ -1,10 +1,4 @@
 {
-    "Expensify/App": {
-        ".github/workflows/onyxConnectWithoutViewReviewers.yml": ["requestReviewers"],
-        ".github/workflows/onyxGetReviewers.yml": ["requestReviewers"],
-        ".github/workflows/publishReactNativeArtifacts.yml": ["assertHasTargets"],
-        ".github/workflows/searchFilterColumnChecklist.yml": ["remind"]
-    },
     "Expensify/App-Test-Fork": {
         ".github/workflows/androidBump.yml": ["android_bump"],
         ".github/workflows/authorChecklist.yml": ["checklist"],
@@ -64,9 +58,6 @@
         ".github/workflows/verifySignedCommits.yml": ["verifySignedCommits"],
         ".github/workflows/welcome.yml": ["newContributorWelcomeMessage"]
     },
-    "Expensify/Auth": {
-        ".github/workflows/credentials-file-check.yml": ["notify"]
-    },
     "Expensify/Chronos-Macos-Menu-Bar": {
         ".github/workflows/ci.yml": ["build", "lint", "test"]
     },
@@ -102,9 +93,6 @@
         ".github/workflows/go-cross.yml": ["cross"],
         ".github/workflows/main.yml": ["main"]
     },
-    "Expensify/Mobile-Expensify": {
-        ".github/workflows/lint-swift.yml": ["lint"]
-    },
     "Expensify/Mobile-Expensify-Test-Fork": {
         ".github/workflows/automerge-bump.yml": ["automerge"],
         ".github/workflows/lint-swift.yml": ["lint"],
@@ -117,9 +105,6 @@
     "Expensify/php-build": {
         ".github/workflows/ci.yml": ["test-linux"]
     },
-    "Expensify/react-fast-pdf": {
-        ".github/workflows/style_and_syntax_checks.yml": ["checks"]
-    },
     "Expensify/react-native-biometrics": {
         ".github/workflows/ci.yml": ["build-android", "build-ios", "build-library", "lint", "test"]
     },
@@ -129,41 +114,8 @@
     "Expensify/react-native-fast-image": {
         ".github/workflows/ci.yml": ["build"]
     },
-    "Expensify/react-native-live-markdown": {
-        ".github/workflows/build-android.yml": ["build"],
-        ".github/workflows/build-ios.yml": ["build"],
-        ".github/workflows/build-web.yml": ["build"],
-        ".github/workflows/check.yml": ["check"],
-        ".github/workflows/lint.yml": ["lint"],
-        ".github/workflows/web-e2e-test.yml": ["test"]
-    },
-    "Expensify/react-native-onyx": {
-        ".github/workflows/lint.yml": ["lint"],
-        ".github/workflows/pr-checklist.yml": ["validate-checklist"],
-        ".github/workflows/reassurePerfTests.yml": ["perf-tests"],
-        ".github/workflows/require-tests.yml": ["require-tests"],
-        ".github/workflows/test.yml": ["test"],
-        ".github/workflows/typecheck.yml": ["typecheck"],
-        ".github/workflows/validateDocs.yml": ["verify"],
-        ".github/workflows/validateGithubActions.yml": ["verify"]
-    },
-    "Expensify/react-native-picker-select": {
-        ".github/workflows/build.yml": ["build"],
-        ".github/workflows/commitlint.yml": ["commitlint"],
-        ".github/workflows/dependabot.yml": ["dependabot"],
-        ".github/workflows/main.yml": ["autoclose"],
-        ".github/workflows/release-please.yml": ["publish", "release-please"]
-    },
     "Expensify/react-native-qrcode-svg-old": {
         ".github/workflows/npmpublish.yml": ["build", "publish-npm"]
-    },
-    "Expensify/react-native-template-repository": {
-        ".github/workflows/lint.yml": ["lint"],
-        ".github/workflows/prettier.yml": ["prettier"]
-    },
-    "Expensify/react-native-wallet": {
-        ".github/workflows/lint.yml": ["lint"],
-        ".github/workflows/typescript.yml": ["check"]
     },
     "Expensify/react-native-web": {
         ".github/workflows/labels.yml": ["label-actions"],
@@ -196,15 +148,5 @@
     },
     "Expensify/Salt": {
         ".github/workflows/pr-title-check.yml": ["check-title"]
-    },
-    "Expensify/Server-Scraper": {
-        ".github/workflows/server-scraper.yml": ["Phan_Tests", "Scraper_Tests", "Styling_Tests"]
-    },
-    "Expensify/test": {
-        ".github/workflows/test.yml": ["test"]
-    },
-    "Expensify/Use-Expensify": {
-        ".github/workflows/integrations.yml": ["check"],
-        ".github/workflows/main.yml": ["build"]
     }
 }
