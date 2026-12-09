@@ -74,8 +74,8 @@ info "Untrusted action usages..."
 echo "$ACTION_USAGES"
 echo
 
-# Given an action and ref, check the remote repo to make sure the ref is not a tag or branch
-function check_remote_ref() {
+# Verify that the ref is a commit on the source repository's default branch.
+function check_remote_ref() (
     local ACTION="$1"
     local REF="$2"
 
@@ -86,11 +86,40 @@ function check_remote_ref() {
     REPO="$(echo "$ACTION" | awk -F/ '{print $1 "/" $2}')"
 
     local REPO_URL="https://github.com/${REPO}"
-    if git ls-remote --quiet --tags --heads --exit-code "$REPO_URL" "refs/*/$REF*" ; then
-        error "Found remote branch or tag that looks like a commit hash! ${ACTION}@${REF}"
+    local REF_STATUS=0
+    git ls-remote --quiet --tags --heads --exit-code "$REPO_URL" "refs/*/$REF*" || REF_STATUS=$?
+    case "$REF_STATUS" in
+        0)
+            error "Found remote branch or tag that looks like a commit hash! ${ACTION}@${REF}"
+            return 1
+            ;;
+        2) ;; # No matching branch or tag.
+        *)
+            error "Could not check remote branches and tags for ${ACTION}@${REF}"
+            return 1
+            ;;
+    esac
+
+    local TEMP_REPO
+    if ! TEMP_REPO="$(mktemp -d)" ; then
+        error "Could not create a temporary repository for ${ACTION}@${REF}"
         return 1
     fi
-}
+    trap 'rm -rf -- "$TEMP_REPO"' EXIT
+
+    # Fetch the remote's default branch (HEAD) without trees or tags; only its commit history is needed.
+    if ! git -C "$TEMP_REPO" init --bare --quiet ||
+        ! git -C "$TEMP_REPO" fetch --quiet --no-tags --filter=tree:0 "$REPO_URL" HEAD ; then
+        error "Could not fetch the default branch of ${REPO} for ${ACTION}@${REF}"
+        return 1
+    fi
+
+    # A commit lookup alone can succeed for a SHA that only exists in a fork.
+    if ! GIT_NO_LAZY_FETCH=1 git -C "$TEMP_REPO" merge-base --is-ancestor "$REF" FETCH_HEAD 2>/dev/null ; then
+        error "Commit ${ACTION}@${REF} is not in the history of the default branch of ${REPO}"
+        return 1
+    fi
+)
 
 MUTABLE_ACTION_USAGES=""
 PIDS=()
@@ -108,7 +137,7 @@ for ACTION_USAGE in $ACTION_USAGES ; do
         continue
     fi
 
-    # Check the remote to make sure the 40-character hex ref is not secretly a branch or tag
+    # Check that the SHA is a commit on the default branch and does not match a branch or tag name
     # Do this in the background because it's slow
     check_remote_ref "$ACTION" "$REF" &
     PIDS+=($!)
@@ -131,4 +160,4 @@ if [[ -$EXIT_CODE -ne 0 ]]; then
     exit 1
 fi
 
-success "All untrusted actions are using immutable references"
+success "All untrusted actions are pinned to commits on their source repositories' default branches"
