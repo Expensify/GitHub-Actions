@@ -117,8 +117,9 @@ jobs:
         if: ${{ steps.changes.outputs.HAS_CHANGES == 'true' }}
         run: GitHub-Actions/scripts/validateImmutableActionRefs.sh
         env:
+          GH_TOKEN: ${{ github.token }}
           REPO_ROOT: ${{ steps.repo.outputs.NAME }}
 
       - name: Tell people how to run the failing check
         if: failure()
-        run: echo "::error::The validateImmutableActionRefs check failed! To run it locally, go to the root of ${{ steps.repo.outputs.NAME }} and run <path_to_github_actions_repo>/scripts/validateImmutableActionRefs.sh"
+        run: echo "::error::The validateImmutableActionRefs check failed! To run it locally, authenticate with gh, go to the root of ${{ steps.repo.outputs.NAME }}, and run <path_to_github_actions_repo>/scripts/validateImmutableActionRefs.sh"
