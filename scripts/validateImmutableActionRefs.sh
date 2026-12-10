@@ -74,6 +74,17 @@ info "Untrusted action usages..."
 echo "$ACTION_USAGES"
 echo
 
+function compare_commits() {
+    local ENDPOINT="$1"
+
+    # The organization ruleset can run this script before its workflow passes a token.
+    if [[ "${GITHUB_ACTIONS:-}" == "true" && -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]] ; then
+        curl --fail --silent --show-error --location --header 'Accept: application/vnd.github+json' "https://api.github.com/$ENDPOINT"
+    else
+        gh api --hostname github.com "$ENDPOINT"
+    fi
+}
+
 # Verify that the ref is a commit on the source repository's default branch.
 function check_remote_ref() {
     local ACTION="$1"
@@ -111,8 +122,10 @@ function check_remote_ref() {
     # With the default-branch tip as the base, an ancestor pin is behind it or identical to it.
     # Check the exact SHAs because GitHub's compare API can also resolve refs and commits from forks.
     local COMPARISON
-    if ! COMPARISON="$(gh api --hostname github.com "repos/${REPO}/compare/${DEFAULT_BRANCH_SHA}...${REF}?per_page=1" \
-        --jq 'select(.status == "behind" or .status == "identical") | "\(.base_commit.sha) \(.merge_base_commit.sha)"')" ; then
+    if ! COMPARISON="$(set -o pipefail
+        compare_commits "repos/${REPO}/compare/${DEFAULT_BRANCH_SHA}...${REF}?per_page=1" |
+            jq -r 'select(.status == "behind" or .status == "identical") | "\(.base_commit.sha) \(.merge_base_commit.sha)"'
+    )" ; then
         error "Could not compare ${ACTION}@${REF} with the default branch of ${REPO}"
         return 1
     fi
