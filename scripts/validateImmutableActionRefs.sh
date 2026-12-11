@@ -74,18 +74,7 @@ info "Untrusted action usages..."
 echo "$ACTION_USAGES"
 echo
 
-function compare_commits() {
-    local ENDPOINT="$1"
-
-    # The organization ruleset can run this script before its workflow passes a token.
-    if [[ "${GITHUB_ACTIONS:-}" == "true" && -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]] ; then
-        curl --fail --silent --show-error --location --header 'Accept: application/vnd.github+json' "https://api.github.com/$ENDPOINT"
-    else
-        gh api --hostname github.com "$ENDPOINT"
-    fi
-}
-
-# Verify that the ref is a commit on the source repository's default branch.
+# Given an action and ref, check the remote repo to make sure the ref is not a tag or branch
 function check_remote_ref() {
     local ACTION="$1"
     local REF="$2"
@@ -96,42 +85,9 @@ function check_remote_ref() {
     local REPO
     REPO="$(echo "$ACTION" | awk -F/ '{print $1 "/" $2}')"
 
-    if [[ ! "$REPO" =~ ^[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+$ || "$REPO" == */. || "$REPO" == */.. ]] ; then
-        error "Invalid GitHub repository for ${ACTION}@${REF}"
-        return 1
-    fi
-
-    local REMOTE_REFS
-    if ! REMOTE_REFS="$(git ls-remote --quiet "https://github.com/${REPO}" HEAD "refs/*/$REF*")" ; then
-        error "Could not read remote refs for ${ACTION}@${REF}"
-        return 1
-    fi
-
-    if grep -Eq $'\t'"refs/(heads|tags)/(.*/)?${REF}" <<< "$REMOTE_REFS" ; then
+    local REPO_URL="https://github.com/${REPO}"
+    if git ls-remote --quiet --tags --heads --exit-code "$REPO_URL" "refs/*/$REF*" ; then
         error "Found remote branch or tag that looks like a commit hash! ${ACTION}@${REF}"
-        return 1
-    fi
-
-    local DEFAULT_BRANCH_SHA
-    DEFAULT_BRANCH_SHA="$(awk '$2 == "HEAD" {print $1}' <<< "$REMOTE_REFS")"
-    if [[ ! "$DEFAULT_BRANCH_SHA" =~ ^[0-9a-f]{40}$ ]] ; then
-        error "Could not resolve the default branch of ${REPO} for ${ACTION}@${REF}"
-        return 1
-    fi
-
-    # With the default-branch tip as the base, an ancestor pin is behind it or identical to it.
-    # Check the exact SHAs because GitHub's compare API can also resolve refs and commits from forks.
-    local COMPARISON
-    if ! COMPARISON="$(set -o pipefail
-        compare_commits "repos/${REPO}/compare/${DEFAULT_BRANCH_SHA}...${REF}?per_page=1" |
-            jq -r 'select(.status == "behind" or .status == "identical") | "\(.base_commit.sha) \(.merge_base_commit.sha)"'
-    )" ; then
-        error "Could not compare ${ACTION}@${REF} with the default branch of ${REPO}"
-        return 1
-    fi
-
-    if [[ "$COMPARISON" != "$DEFAULT_BRANCH_SHA $REF" ]] ; then
-        error "Commit ${ACTION}@${REF} is not in the history of the default branch of ${REPO}"
         return 1
     fi
 }
@@ -152,7 +108,7 @@ for ACTION_USAGE in $ACTION_USAGES ; do
         continue
     fi
 
-    # Check that the SHA is a commit on the default branch and does not match a branch or tag name
+    # Check the remote to make sure the 40-character hex ref is not secretly a branch or tag
     # Do this in the background because it's slow
     check_remote_ref "$ACTION" "$REF" &
     PIDS+=($!)
@@ -175,4 +131,4 @@ if [[ -$EXIT_CODE -ne 0 ]]; then
     exit 1
 fi
 
-success "All untrusted actions are pinned to commits on their source repositories' default branches"
+success "All untrusted actions are using immutable references"

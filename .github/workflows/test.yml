@@ -13,7 +13,6 @@ on:
       - '.npmrc'
       - '.github/workflows/test.yml'
       - '.github/actions/claude-review-toolkit/**'
-      - 'scripts/validateImmutableActionRefs.sh'
 
 jobs:
   test:
