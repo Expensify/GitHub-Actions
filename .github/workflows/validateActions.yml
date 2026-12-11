@@ -43,10 +43,23 @@ jobs:
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
 
-      - name: Checkout repos
-        id: repo
+      # The checkouts stay inline so that actions.lock can pin every action this workflow runs.
+      # v7.0.0
+      - &checkoutTargetRepo
+        name: Checkout target repo
         if: ${{ steps.changes.outputs.HAS_CHANGES == 'true' }}
-        uses: Expensify/GitHub-Actions/checkoutRepoAndGitHubActions@main
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          path: ${{ github.event.repository.name }}
+
+      # v7.0.0
+      - &checkoutGitHubActions
+        name: Checkout Expensify/GitHub-Actions
+        if: ${{ steps.changes.outputs.HAS_CHANGES == 'true' }}
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: Expensify/GitHub-Actions
+          path: GitHub-Actions
 
       # v6.4.0
       - name: Setup Node
@@ -64,11 +77,11 @@ jobs:
         if: ${{ steps.changes.outputs.HAS_CHANGES == 'true' }}
         run: GitHub-Actions/scripts/validateWorkflowSchemas.sh
         env:
-          REPO_ROOT: ${{ steps.repo.outputs.NAME }}
+          REPO_ROOT: ${{ github.event.repository.name }}
 
       - name: Tell people how to run the failing check
         if: failure()
-        run: echo "::error::The validateWorkflowSchemas check failed! To run it locally, go to the root of ${{ steps.repo.outputs.NAME }} and run <path_to_github_actions_repo>/scripts/validateWorkflowSchemas.sh"
+        run: echo "::error::The validateWorkflowSchemas check failed! To run it locally, go to the root of ${{ github.event.repository.name }} and run <path_to_github_actions_repo>/scripts/validateWorkflowSchemas.sh"
 
   actionlint:
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
@@ -82,20 +95,19 @@ jobs:
     steps:
       - *checkForChangedFiles
 
-      - name: Checkout repos
-        id: repo
-        if: ${{ steps.changes.outputs.HAS_CHANGES == 'true' }}
-        uses: Expensify/GitHub-Actions/checkoutRepoAndGitHubActions@main
+      - *checkoutTargetRepo
+
+      - *checkoutGitHubActions
 
       - name: Lint workflows with actionlint
         if: ${{ steps.changes.outputs.HAS_CHANGES == 'true' }}
         run: GitHub-Actions/scripts/actionlint.sh
         env:
-          REPO_ROOT: ${{ steps.repo.outputs.NAME }}
+          REPO_ROOT: ${{ github.event.repository.name }}
 
       - name: Tell people how to run the failing check
         if: failure()
-        run: echo "::error::The actionlint check failed! To run it locally, go to the root of ${{ steps.repo.outputs.NAME }} and run <path_to_github_actions_repo>/scripts/actionlint.sh"
+        run: echo "::error::The actionlint check failed! To run it locally, go to the root of ${{ github.event.repository.name }} and run <path_to_github_actions_repo>/scripts/actionlint.sh"
 
   validateImmutableActionRefs:
     runs-on: blacksmith-2vcpu-ubuntu-2404-arm
@@ -108,18 +120,17 @@ jobs:
     steps:
       - *checkForChangedFiles
 
-      - name: Checkout repos
-        id: repo
-        if: ${{ steps.changes.outputs.HAS_CHANGES == 'true' }}
-        uses: Expensify/GitHub-Actions/checkoutRepoAndGitHubActions@main
+      - *checkoutTargetRepo
+
+      - *checkoutGitHubActions
 
       - name: Validate actions refs are immutable
         if: ${{ steps.changes.outputs.HAS_CHANGES == 'true' }}
         run: GitHub-Actions/scripts/validateImmutableActionRefs.sh
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO_ROOT: ${{ steps.repo.outputs.NAME }}
+          REPO_ROOT: ${{ github.event.repository.name }}
 
       - name: Tell people how to run the failing check
         if: failure()
-        run: echo "::error::The validateImmutableActionRefs check failed! To run it locally, authenticate with gh, go to the root of ${{ steps.repo.outputs.NAME }}, and run <path_to_github_actions_repo>/scripts/validateImmutableActionRefs.sh"
+        run: echo "::error::The validateImmutableActionRefs check failed! To run it locally, authenticate with gh, go to the root of ${{ github.event.repository.name }}, and run <path_to_github_actions_repo>/scripts/validateImmutableActionRefs.sh"
