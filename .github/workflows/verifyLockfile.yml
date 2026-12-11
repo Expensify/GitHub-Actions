@@ -1,0 +1,26 @@
+name: Verify actions.lock
+
+on: pull_request
+
+jobs:
+  verifyLockfile:
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
+    permissions:
+      contents: read
+    steps:
+      # v7.0.0
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+
+      # Scoped to the locked workflows, because a full --verify fails on every workflow with no lockfile entry.
+      # verify/v0.5.1
+      - name: Verify actions.lock
+        uses: github/gh-actions-lock@5fa07d19c267d19e29f4341f10fdf7f516375038
+        with:
+          args: --verify .github/workflows/validateActions.yml .github/workflows/verifyLockfile.yml
+
+      - name: Tell people how to fix the failing check
+        if: failure()
+        run: echo "::error::actions.lock is out of date! Run \`gh actions-lock --no-narrow .github/workflows/validateActions.yml .github/workflows/verifyLockfile.yml\` from the GitHub-Actions repo root and commit the result."
