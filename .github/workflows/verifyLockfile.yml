@@ -19,8 +19,8 @@ jobs:
       - name: Verify actions.lock
         uses: github/gh-actions-lock@5fa07d19c267d19e29f4341f10fdf7f516375038
         with:
-          args: --verify .github/workflows/validateActions.yml .github/workflows/verifyLockfile.yml
+          args: --verify .github/workflows/validateActions.yml .github/workflows/verifyLockfile.yml .github/workflows/verifyPeerReview.yml
 
       - name: Tell people how to fix the failing check
         if: failure()
-        run: echo "::error::actions.lock is out of date! Run \`gh actions-lock --no-narrow .github/workflows/validateActions.yml .github/workflows/verifyLockfile.yml\` from the GitHub-Actions repo root and commit the result."
+        run: echo "::error::actions.lock is out of date! Run \`gh actions-lock --no-narrow .github/workflows/validateActions.yml .github/workflows/verifyLockfile.yml .github/workflows/verifyPeerReview.yml\` from the GitHub-Actions repo root and commit the result."
