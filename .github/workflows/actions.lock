@@ -35,8 +35,8 @@ workflows:
         - 'actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10'
         - 'actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f'
     '.github/workflows/validateActions.yml':
+        - 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'
         - 'actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e'
-        - 'expensify/github-actions@main'
     '.github/workflows/verifyLockfile.yml':
         - 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'
         - 'github/gh-actions-lock@5fa07d19c267d19e29f4341f10fdf7f516375038'
@@ -100,13 +100,6 @@ dependencies:
         commit: 'sha1-ca4a40a7d1004f18d9960b404b97e5f30a505a08'
         owner_id: 83762583
         repo_id: 233005322
-    'expensify/github-actions@main':
-        ref: 'main'
-        commit: 'sha1-4ef698ae9e585d79b3553587f45011ad52f7b07b'
-        owner_id: 476779
-        repo_id: 869748107
-        uses:
-            - 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'
     'github/gh-actions-lock@5fa07d19c267d19e29f4341f10fdf7f516375038':
         ref: 'verify/v0.5.1'
         commit: 'sha1-5fa07d19c267d19e29f4341f10fdf7f516375038'
