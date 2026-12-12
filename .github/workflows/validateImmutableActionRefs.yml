@@ -1,0 +1,68 @@
+# Note: This workflow is configured to run on all pull requests throughout the Expensify org, not just this repo.
+# That has a few consequences:
+#    - We need to checkout the repo it's running on, and not just the GitHub-Actions repo
+#    - branch and path matching does not work in the workflow layer. From the docs: https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#supported-event-triggers
+#        > Any filters you specify for the supported events are ignored - for example, branches, branches-ignore, paths, types and so on. The workflow is only triggered, and is always triggered, by the default activity types of the supported events
+name: Validate immutable action refs
+
+on: pull_request
+
+jobs:
+  validateImmutableActionRefs:
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
+    if: ${{ !contains(github.actor, '[bot]') && github.actor != 'MelvinBot' && github.actor != 'botify' && github.actor != 'OSBotify' }}
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      CHANGED_FILES_PATTERN: '^\.github/workflows/.+\.ya?ml$|(^|/)action\.ya?ml$'
+    steps:
+      # Rulesets ignore `paths` filters, so this step lists the PR's files through the API and the steps after it are
+      # skipped when none of them match CHANGED_FILES_PATTERN.
+      - name: Check whether the PR changes files this job checks
+        id: changes
+        run: |
+          if ! CHANGED_FILES="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[] | .filename | select(test(env.CHANGED_FILES_PATTERN))')"; then
+            echo "::warning::Could not list the PR's files, so this check will run anyway"
+            echo "HAS_CHANGES=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ -n "$CHANGED_FILES" ]]; then
+            echo "Changed files:"
+            echo "$CHANGED_FILES"
+            echo "HAS_CHANGES=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No files this job checks were changed, so the check is skipped"
+            echo "HAS_CHANGES=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+
+      # v7.0.0
+      - name: Checkout target repo
+        if: ${{ steps.changes.outputs.HAS_CHANGES == 'true' }}
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          path: ${{ github.event.repository.name }}
+
+      # v7.0.0
+      - name: Checkout Expensify/GitHub-Actions
+        if: ${{ steps.changes.outputs.HAS_CHANGES == 'true' }}
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          repository: Expensify/GitHub-Actions
+          path: GitHub-Actions
+
+      - name: Validate actions refs are immutable
+        if: ${{ steps.changes.outputs.HAS_CHANGES == 'true' }}
+        run: GitHub-Actions/scripts/validateImmutableActionRefs.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO_ROOT: ${{ github.event.repository.name }}
+
+      - name: Tell people how to run the failing check
+        if: failure()
+        run: echo "::error::The validateImmutableActionRefs check failed! To run it locally, authenticate with gh, go to the root of ${{ github.event.repository.name }}, and run <path_to_github_actions_repo>/scripts/validateImmutableActionRefs.sh"
