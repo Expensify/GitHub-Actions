@@ -17,8 +17,7 @@ jobs:
     env:
       CHANGED_FILES_PATTERN: '^\.github/workflows/.+\.ya?ml$|(^|/)action\.ya?ml$'
     steps:
-      # Rulesets ignore `paths` filters, so this step lists the PR's files through the API and the steps after it are
-      # skipped when none of them match CHANGED_FILES_PATTERN.
+      # The steps after this one are skipped when the PR changes no files matching CHANGED_FILES_PATTERN.
       - name: Check whether the PR changes files this job checks
         id: changes
         run: |
