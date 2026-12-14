@@ -22,4 +22,4 @@ jobs:
 
       - name: Tell people how to fix the failing check
         if: failure()
-        run: echo "::error::actions.lock is out of date! Run \`gh actions-lock --no-narrow\` from the GitHub-Actions repo root and commit the result."
+        run: echo "::error::actions.lock is out of date! Run \`gh actions-lock --no-narrow\` from the root of ${{ github.event.repository.name }} and commit the result."
