@@ -18,7 +18,7 @@ jobs:
       - name: Check whether the repo has workflows
         id: workflows
         run: |
-          shopt -s nullglob
+          shopt -s nullglob dotglob
           WORKFLOW_FILES=(.github/workflows/*.yml .github/workflows/*.yaml)
           if [[ ${#WORKFLOW_FILES[@]} -gt 0 ]]; then
             echo "HAS_WORKFLOWS=true" >> "$GITHUB_OUTPUT"
