@@ -14,8 +14,22 @@ jobs:
         with:
           persist-credentials: false
 
+      # gh actions-lock fails in a repo with no workflow files, so the next step only runs when there are some to verify.
+      - name: Check whether the repo has workflows
+        id: workflows
+        run: |
+          shopt -s nullglob
+          WORKFLOW_FILES=(.github/workflows/*.yml .github/workflows/*.yaml)
+          if [[ ${#WORKFLOW_FILES[@]} -gt 0 ]]; then
+            echo "HAS_WORKFLOWS=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No workflow files found, so there is nothing to verify"
+            echo "HAS_WORKFLOWS=false" >> "$GITHUB_OUTPUT"
+          fi
+
       # verify/v0.5.1
       - name: Verify actions.lock
+        if: ${{ steps.workflows.outputs.HAS_WORKFLOWS == 'true' }}
         uses: github/gh-actions-lock@5fa07d19c267d19e29f4341f10fdf7f516375038
         with:
           args: --verify
