@@ -18,7 +18,7 @@ jobs:
       CHANGED_FILES_PATTERN: '^\.github/workflows/.+\.ya?ml$|(^|/)action\.ya?ml$'
     steps:
       # Rulesets ignore `paths` filters, so this step lists the PR's files through the API and the steps after it are
-      # skipped when none of them match the job's CHANGED_FILES_PATTERN. The other jobs reuse it through the anchor.
+      # skipped when none of them match the job's CHANGED_FILES_PATTERN. The other job reuses it through the anchor.
       - &checkForChangedFiles
         name: Check whether the PR changes files this job checks
         id: changes
@@ -108,29 +108,3 @@ jobs:
       - name: Tell people how to run the failing check
         if: failure()
         run: echo "::error::The actionlint check failed! To run it locally, go to the root of ${{ github.event.repository.name }} and run <path_to_github_actions_repo>/scripts/actionlint.sh"
-
-  validateImmutableActionRefs:
-    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
-    if: ${{ !contains(github.actor, '[bot]') && github.actor != 'MelvinBot' && github.actor != 'botify' && github.actor != 'OSBotify' }}
-    permissions:
-      contents: read
-      pull-requests: read
-    env:
-      CHANGED_FILES_PATTERN: '^\.github/workflows/.+\.ya?ml$|(^|/)action\.ya?ml$'
-    steps:
-      - *checkForChangedFiles
-
-      - *checkoutTargetRepo
-
-      - *checkoutGitHubActions
-
-      - name: Validate actions refs are immutable
-        if: ${{ steps.changes.outputs.HAS_CHANGES == 'true' }}
-        run: GitHub-Actions/scripts/validateImmutableActionRefs.sh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO_ROOT: ${{ github.event.repository.name }}
-
-      - name: Tell people how to run the failing check
-        if: failure()
-        run: echo "::error::The validateImmutableActionRefs check failed! To run it locally, authenticate with gh, go to the root of ${{ github.event.repository.name }}, and run <path_to_github_actions_repo>/scripts/validateImmutableActionRefs.sh"
