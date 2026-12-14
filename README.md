@@ -8,9 +8,13 @@ Expensify has multiple repositories that use the same GitHub Actions workflows. 
 
 ### `validateActions.yml`
 
-Enabled org-wide through GitHub rulesets. On pull requests, it validates action and workflow schemas, runs actionlint, and checks that action references are pinned to immutable refs.
+Enabled org-wide through GitHub rulesets. On pull requests, it validates action and workflow schemas and runs actionlint.
 
 Rulesets ignore `paths` filters, so each job's first step lists the pull request's files through the API with `pull-requests: read`. When none of the files that job checks were added or changed, the job's remaining steps are skipped without checking out the repository. If the files can't be listed, the job runs anyway.
+
+### `validateImmutableActionRefs.yml`
+
+Enabled org-wide through GitHub rulesets. On pull requests, it checks that action references are pinned to immutable refs. Like the jobs in `validateActions.yml`, it skips its remaining steps when the pull request doesn't add or change a workflow or action file.
 
 ### `npmPublish.yml`
 
