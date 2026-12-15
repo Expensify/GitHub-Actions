@@ -46,6 +46,7 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
         with:
           path: ${{ github.event.repository.name }}
+          persist-credentials: false
 
       # v7.0.0
       - name: Checkout Expensify/GitHub-Actions
@@ -54,6 +55,7 @@ jobs:
         with:
           repository: Expensify/GitHub-Actions
           path: GitHub-Actions
+          persist-credentials: false
 
       - name: Validate actions refs are immutable
         if: ${{ steps.changes.outputs.HAS_CHANGES == 'true' }}
