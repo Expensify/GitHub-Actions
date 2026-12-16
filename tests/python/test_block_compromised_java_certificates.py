@@ -118,31 +118,40 @@ class PolicyTests(unittest.TestCase):
         self.assertCountEqual(
             subject.certificateFingerprints(PEMS[0]),
             [
-                '42C4ACCD12C4F59597925E1A08A7A90102608543809308D50EC427E118BA1493',
-                '37E866582D43C35D7C17D47794B974F291B3047B868DC123382477F7A08AEFA8',
-                'CD740652E552D93EE64D7C9D1CC25228E466895889CEE25A11C962AB09906978',
-                'C5F1531C6331659C75A6411A088A65DAD7518FD91F57B64537A651B6DCD76AE0',
+                '42C4ACCD12C4F59597925E1A08A7A90102608543809308D50EC427E118BA1493',  # As bundled
+                '37E866582D43C35D7C17D47794B974F291B3047B868DC123382477F7A08AEFA8',  # (r, n - s) signature
+                'CD740652E552D93EE64D7C9D1CC25228E466895889CEE25A11C962AB09906978',  # NULL parameters added
+                'C5F1531C6331659C75A6411A088A65DAD7518FD91F57B64537A651B6DCD76AE0',  # Both changes
             ],
         )
         self.assertCountEqual(
             subject.certificateFingerprints(PEMS[1]),
             [
-                '45A883F349AEDFD5F3A649B5498FFB121712BA8B448F3F2A91DBC5A766FCDDBE',
-                'C93F7B1EEF27CFD0F227DFE3F057D63833533890B7230B1821A424BD40848E33',
+                '45A883F349AEDFD5F3A649B5498FFB121712BA8B448F3F2A91DBC5A766FCDDBE',  # As bundled
+                'C93F7B1EEF27CFD0F227DFE3F057D63833533890B7230B1821A424BD40848E33',  # NULL parameters removed
             ],
         )
         self.assertEqual(len(set(FINGERPRINTS)), len(FINGERPRINTS))
 
-    def testUnrecognizedEcdsaSignatureLengthIsRejected(self):
+    def testUnsupportedSignaturesAreRejected(self):
         """
-        Fail rather than omit the (r, n - s) encoding when the signature's curve cannot be inferred.
+        Fail rather than miss alternate encodings of a certificate signed in a way the script does not handle.
         """
         _, contents, _ = subject.derElement(base64.b64decode(re.sub(r'-----[^-]+-----', '', PEMS[0])))
-        tbsCertificate, algorithm, _ = subject.derElements(contents)
-        signature = subject.derEncode(0x03, b'\x00' + subject.derEncode(0x30, bytes.fromhex('020101020101')))
-        certificate = base64.b64encode(subject.derEncode(0x30, tbsCertificate + algorithm + signature)).decode()
-        with self.assertRaises(ValueError):
-            subject.certificateFingerprints(f'-----BEGIN CERTIFICATE-----\n{certificate}\n-----END CERTIFICATE-----')
+        tbsCertificate, algorithm, signature = subject.derElements(contents)
+        # The ecdsa-with-SHA256 signature algorithm: a SEQUENCE (30 0a) of its OID 1.2.840.10045.4.3.2 (06 08 ...).
+        ecdsaWithSha256 = bytes.fromhex('300a06082a8648ce3d040302')
+        # A P-256 signature has 32-byte r and s values, so the P-384 curve order does not apply to it.
+        integer = subject.derEncode(subject.DER_INTEGER, b'\x01' * 32)
+        sequence = subject.derEncode(subject.DER_SEQUENCE, integer + integer)
+        p256Signature = subject.derEncode(subject.DER_BIT_STRING, b'\x00' + sequence)
+        cases = {'unsupported algorithm': ecdsaWithSha256 + signature, 'unsupported curve': algorithm + p256Signature}
+        for name, outerParts in cases.items():
+            with self.subTest(name):
+                der = subject.derEncode(subject.DER_SEQUENCE, tbsCertificate + outerParts)
+                pem = f'-----BEGIN CERTIFICATE-----\n{base64.b64encode(der).decode()}\n-----END CERTIFICATE-----'
+                with self.assertRaises(ValueError):
+                    subject.certificateFingerprints(pem)
 
     def testEmptyPolicyIsRejected(self):
         """

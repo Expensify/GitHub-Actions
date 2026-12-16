@@ -22,37 +22,16 @@ SCRIPT = Path(__file__).resolve()
 # The certificate source is https://emudhra.we-have-a-problem.com/impacted-intermediates.json (reviewed snapshot).
 CERTIFICATES = SCRIPT.parent.parent / 'block-compromised-java-certificates/compromised-java-certificates.pem'
 BLOCKLIST_NAMES = ('blocked.certs', 'blacklisted.certs')
-# DER contents of the ecdsa-with-SHA1/SHA224/SHA256/SHA384/SHA512 and ecdsa-with-SHA3-224/256/384/512 OIDs.
-ECDSA_ALGORITHMS = frozenset(
-    bytes.fromhex(oid)
-    for oid in (
-        '2a8648ce3d0401',
-        '2a8648ce3d040301',
-        '2a8648ce3d040302',
-        '2a8648ce3d040303',
-        '2a8648ce3d040304',
-        '608648016503040309',
-        '60864801650304030a',
-        '60864801650304030b',
-        '60864801650304030c',
-    )
-)
-# Like OpenJDK, infer the P-256, P-384, or P-521 group order from the ECDSA signature length.
-ECDSA_ORDERS = (
-    (range(68, 73), int('FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551', 16)),
-    (
-        range(100, 105),
-        int('FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFC7634D81F4372DDF581A0DB248B0A77AECEC196ACCC52973', 16),
-    ),
-    (
-        range(135, 140),
-        int(
-            '01FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF'
-            'FA51868783BF2F966B7FCC0148F709A5D03BB5C9B8899C47AEBB6FB71E91386409',
-            16,
-        ),
-    ),
-)
+# DER tags used below. DER (ITU-T X.690) stores each value in a certificate as a tag byte, a length, then the contents.
+DER_INTEGER, DER_BIT_STRING, DER_NULL, DER_OID, DER_SEQUENCE = 0x02, 0x03, 0x05, 0x06, 0x30
+# The bundled certificates are signed with one of these two algorithms. A certificate names its signature algorithm
+# with an object identifier (OID); these are the DER bytes of each OID, as they appear in the certificate.
+# To bundle a certificate signed another way, add its algorithm here and handle it in certificateEncodings.
+SHA256_WITH_RSA = bytes.fromhex('2a864886f70d01010b')  # sha256WithRSAEncryption, OID 1.2.840.113549.1.1.11
+ECDSA_WITH_SHA384 = bytes.fromhex('2a8648ce3d040303')  # ecdsa-with-SHA384, OID 1.2.840.10045.4.3.3
+# The ECDSA-signed certificates are issued by emSign roots with P-384 keys. This is the order n of the P-384 curve,
+# a public constant from NIST FIPS 186-4. `openssl ecparam -name secp384r1 -param_enc explicit -text` prints it.
+P384_ORDER = int('FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFC7634D81F4372DDF581A0DB248B0A77AECEC196ACCC52973', 16)
 
 
 @dataclass(frozen=True)
@@ -99,7 +78,10 @@ class JavaRuntime:
 
 def derElement(data: bytes, offset: int = 0) -> tuple[int, bytes, int]:
     """
-    Return the tag, contents, and end offset of the definite-length DER element at offset.
+    Return the tag, contents, and end offset of the DER element at offset.
+
+    A length below 128 takes one byte. A longer length takes a byte of 0x80 plus the number of length bytes, then
+    those bytes; for example, 82 01 F4 means 500.
     """
     if offset + 2 > len(data):
         raise ValueError('Truncated DER element in the bundled policy.')
@@ -148,64 +130,90 @@ def derEncode(tag: int, contents: bytes) -> bytes:
 
 def alternateAlgorithm(algorithm: bytes) -> bytes:
     """
-    Return the signature AlgorithmIdentifier with NULL parameters if it has none, or with no parameters otherwise.
+    Return the outer signature algorithm with NULL parameters added if it has none, or removed if it has them.
 
-    The JVM treats NULL and absent parameters as equal, so either form still matches the signed inner algorithm.
+    The algorithm is a SEQUENCE of an OID and optional parameters. RSA algorithms are normally written with
+    NULL parameters (05 00) and ECDSA algorithms with none. The JVM reads both forms as the same value, so it
+    still finds the outer algorithm equal to the signed copy inside tbsCertificate and accepts the certificate.
     """
     tag, contents, _ = derElement(algorithm)
     elements = derElements(contents)
-    if tag != 0x30 or not elements or elements[0][0] != 0x06:
+    if tag != DER_SEQUENCE or not elements or elements[0][0] != DER_OID:
         raise ValueError('Unsupported certificate signature algorithm in the bundled policy.')
 
-    return derEncode(0x30, elements[0] + (b'\x05\x00' if len(elements) == 1 else b''))
+    if len(elements) == 1:
+        return derEncode(DER_SEQUENCE, elements[0] + derEncode(DER_NULL, b''))
+
+    if elements[1:] == [derEncode(DER_NULL, b'')]:
+        return derEncode(DER_SEQUENCE, elements[0])
+
+    raise ValueError('Unsupported signature algorithm parameters in the bundled policy.')
 
 
 def alternateSignature(signature: bytes) -> bytes:
     """
-    Return the ECDSA signatureValue with (r, s) replaced by (r, n - s), which verifies the same way.
+    Return the P-384 ECDSA signatureValue with (r, s) replaced by (r, n - s).
 
-    The certificate does not contain its issuer's key, so infer the curve from the signature length.
-    Reject other lengths rather than omit the alternate encoding.
+    An ECDSA signature is a pair of numbers (r, s), and verification accepts (r, n - s) just as it accepts
+    (r, s). Both forms are valid signatures of the same tbsCertificate, but they have different bytes.
     """
+    # signatureValue is a BIT STRING: a 00 byte (no unused bits), then a SEQUENCE of the INTEGERs r and s.
     tag, contents, _ = derElement(signature)
-    if tag != 0x03 or contents[:1] != b'\x00':
+    if tag != DER_BIT_STRING or contents[:1] != b'\x00':
         raise ValueError('Unsupported ECDSA signature in the bundled policy.')
 
     value = contents[1:]
     tag, sequence, end = derElement(value)
     integers = derElements(sequence)
-    if tag != 0x30 or end != len(value) or len(integers) != 2 or any(integer[0] != 0x02 for integer in integers):
+    if tag != DER_SEQUENCE or end != len(value) or [integer[0] for integer in integers] != [DER_INTEGER] * 2:
         raise ValueError('Unsupported ECDSA signature in the bundled policy.')
 
-    order = next((order for lengths, order in ECDSA_ORDERS if len(value) in lengths), None)
-    if order is None:
-        raise ValueError(f'Unrecognized ECDSA signature length in the bundled policy: {len(value)}')
+    # The issuer's key is not in the certificate, so check the curve the same way OpenJDK does: from the length.
+    # For P-384, r and s are each at most 48 bytes, so their SEQUENCE is 100 to 104 bytes with DER headers.
+    # A signature from another curve would need another n; fail instead of computing a wrong alternate.
+    if len(value) not in range(100, 105):
+        raise ValueError(f'Only P-384 ECDSA signatures are supported in the bundled policy, not {len(value)} bytes.')
 
-    alternate = -int.from_bytes(derElement(integers[1])[1], 'big', signed=True) % order
-    integer = derEncode(0x02, alternate.to_bytes(alternate.bit_length() // 8 + 1, 'big'))
-    return derEncode(0x03, b'\x00' + derEncode(0x30, integers[0] + integer))
+    s = int.from_bytes(derElement(integers[1])[1], 'big', signed=True)
+    if not 0 < s < P384_ORDER:
+        raise ValueError('Invalid ECDSA signature in the bundled policy.')
+
+    alternate = P384_ORDER - s
+    # DER INTEGERs are signed, so keep a leading 00 byte when the top bit of the first byte is set.
+    integer = derEncode(DER_INTEGER, alternate.to_bytes(alternate.bit_length() // 8 + 1, 'big'))
+    return derEncode(DER_BIT_STRING, b'\x00' + derEncode(DER_SEQUENCE, integers[0] + integer))
 
 
 def certificateEncodings(certificate: bytes) -> list[bytes]:
     """
     Return the certificate's DER encoding and the alternate encodings that OpenJDK also blocks.
 
-    The issuer signs only tbsCertificate. Like OpenJDK's BlockedCertsConverter, cover both forms of the
-    outer signature algorithm's parameters and, for ECDSA, both (r, s) and (r, n - s) signatures.
+    A certificate is a SEQUENCE of three parts: tbsCertificate (the contents its issuer signs), signatureAlgorithm,
+    and signatureValue. The issuer's signature does not cover the last two parts, so they can be re-encoded without
+    making the certificate invalid, while its SHA-256 fingerprint changes. OpenJDK's blocked.certs covers these
+    encodings, built by make/jdk/src/classes/build/tools/blockedcertsconverter/BlockedCertsConverter.java.
     """
     tag, contents, end = derElement(certificate)
     elements = derElements(contents)
-    if tag != 0x30 or end != len(certificate) or len(elements) != 3:
+    if tag != DER_SEQUENCE or end != len(certificate) or len(elements) != 3:
         raise ValueError('Unsupported certificate in the bundled policy.')
 
     tbsCertificate, algorithm, signature = elements
-    algorithms = [algorithm, alternateAlgorithm(algorithm)]
-    signatures = [signature]
+    # Every certificate gets both forms of its signature algorithm. ECDSA-signed certificates also get both forms of
+    # their signature, which makes 4 encodings; RSA signatures have no second form, which makes 2.
     algorithmOid = derElement(derElement(algorithm)[1])[1]
-    if algorithmOid in ECDSA_ALGORITHMS:
-        signatures.append(alternateSignature(signature))
+    if algorithmOid == ECDSA_WITH_SHA384:
+        signatures = [signature, alternateSignature(signature)]
+    elif algorithmOid == SHA256_WITH_RSA:
+        signatures = [signature]
+    else:
+        raise ValueError('Unsupported signature algorithm in the bundled policy.')
 
-    encodings = [derEncode(0x30, tbsCertificate + option + value) for option in algorithms for value in signatures]
+    algorithms = [algorithm, alternateAlgorithm(algorithm)]
+    encodings = [
+        derEncode(DER_SEQUENCE, tbsCertificate + option + value) for option in algorithms for value in signatures
+    ]
+    # Rebuilding the unchanged certificate must give back its original bytes, which confirms the parsing above.
     if encodings[0] != certificate:
         raise ValueError('Bundled policy certificates must be DER encoded.')
 
