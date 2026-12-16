@@ -1,6 +1,7 @@
 """
 Test blocklist behavior and CLI outcomes using isolated Java installations.
 """
+import base64
 import contextlib
 import errno
 import io
@@ -104,7 +105,44 @@ class PolicyTests(unittest.TestCase):
         """
         known = '42C4ACCD12C4F59597925E1A08A7A90102608543809308D50EC427E118BA1493'
         self.assertIn(known, FINGERPRINTS)
-        self.assertEqual(len(subject.certificateFingerprints(BUNDLE + PEMS[0])), len(PEMS) + 1)
+        self.assertEqual(
+            subject.certificateFingerprints(BUNDLE + PEMS[0]),
+            FINGERPRINTS + subject.certificateFingerprints(PEMS[0]),
+        )
+
+    def testAlternateEncodingsMatchOpenJdk(self):
+        """
+        Block the alternate encodings in OpenJDK's blocked.certs: two per RSA and four per ECDSA signature.
+        """
+        # From OpenJDK 27.0.1.1's blocked.certs: EM DV TLS CA - G3B, signed with ECDSA by emSign and with RSA by AAA.
+        self.assertCountEqual(
+            subject.certificateFingerprints(PEMS[0]),
+            [
+                '42C4ACCD12C4F59597925E1A08A7A90102608543809308D50EC427E118BA1493',
+                '37E866582D43C35D7C17D47794B974F291B3047B868DC123382477F7A08AEFA8',
+                'CD740652E552D93EE64D7C9D1CC25228E466895889CEE25A11C962AB09906978',
+                'C5F1531C6331659C75A6411A088A65DAD7518FD91F57B64537A651B6DCD76AE0',
+            ],
+        )
+        self.assertCountEqual(
+            subject.certificateFingerprints(PEMS[1]),
+            [
+                '45A883F349AEDFD5F3A649B5498FFB121712BA8B448F3F2A91DBC5A766FCDDBE',
+                'C93F7B1EEF27CFD0F227DFE3F057D63833533890B7230B1821A424BD40848E33',
+            ],
+        )
+        self.assertEqual(len(set(FINGERPRINTS)), len(FINGERPRINTS))
+
+    def testUnrecognizedEcdsaSignatureLengthIsRejected(self):
+        """
+        Fail rather than omit the (r, n - s) encoding when the signature's curve cannot be inferred.
+        """
+        _, contents, _ = subject.derElement(base64.b64decode(re.sub(r'-----[^-]+-----', '', PEMS[0])))
+        tbsCertificate, algorithm, _ = subject.derElements(contents)
+        signature = subject.derEncode(0x03, b'\x00' + subject.derEncode(0x30, bytes.fromhex('020101020101')))
+        certificate = base64.b64encode(subject.derEncode(0x30, tbsCertificate + algorithm + signature)).decode()
+        with self.assertRaises(ValueError):
+            subject.certificateFingerprints(f'-----BEGIN CERTIFICATE-----\n{certificate}\n-----END CERTIFICATE-----')
 
     def testEmptyPolicyIsRejected(self):
         """

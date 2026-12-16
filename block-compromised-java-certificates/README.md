@@ -20,10 +20,19 @@ Patch the selected JVM's certificate blocklist **after Java setup/cache restorat
 
 - Defaults to `JAVA_HOME` from `actions/setup-java`.
 - Inspects the selected executable's actual `java.home`, vendor, and runtime version. Discovers `lib/security/blocked.certs` or `lib/security/blacklisted.certs` there, including the Java 8 nested JRE layout and distro symlinks.
-- Appends only missing fingerprints from the [checked-in certificates](./compromised-java-certificates.pem).
+- Appends only missing fingerprints for the [checked-in certificates](./compromised-java-certificates.pem), including their [alternate encodings](#alternate-encodings).
 - Merges into existing files, preserving existing blocklist entries. Verifies the resulting file and is idempotent.
 - Uses `sudo tee -a` only if a normal append is denied. Interactive runs explain why elevated permission is needed before sudo can prompt; CI and headless runs never prompt. The script and discovered Java binaries run with the caller's privileges, including root when invoked as root.
 - Fails the job loudly if patching the blocklist fails.
+
+## Alternate encodings
+
+The JVM blocks a certificate by the SHA-256 hash of its exact bytes. The issuer's signature covers only part of a certificate, so some bytes can change without making the certificate invalid. Like OpenJDK's own `blocked.certs`, the action also blocks each certificate:
+
+- With and without `NULL` parameters in the outer signature algorithm. The JVM treats both forms as equal.
+- For an ECDSA signature `(r, s)`, with `(r, n - s)` instead, which verifies the same way.
+
+That makes 2 fingerprints for each RSA-signed certificate and 4 for each ECDSA-signed certificate. A hash blocklist cannot list every possible encoding of a certificate, so it does not replace removing the compromised roots from the trust store, as current JDKs do.
 
 ## Gradle builds
 

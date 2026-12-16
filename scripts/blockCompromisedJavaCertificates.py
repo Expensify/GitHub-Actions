@@ -22,6 +22,37 @@ SCRIPT = Path(__file__).resolve()
 # The certificate source is https://emudhra.we-have-a-problem.com/impacted-intermediates.json (reviewed snapshot).
 CERTIFICATES = SCRIPT.parent.parent / 'block-compromised-java-certificates/compromised-java-certificates.pem'
 BLOCKLIST_NAMES = ('blocked.certs', 'blacklisted.certs')
+# DER contents of the ecdsa-with-SHA1/SHA224/SHA256/SHA384/SHA512 and ecdsa-with-SHA3-224/256/384/512 OIDs.
+ECDSA_ALGORITHMS = frozenset(
+    bytes.fromhex(oid)
+    for oid in (
+        '2a8648ce3d0401',
+        '2a8648ce3d040301',
+        '2a8648ce3d040302',
+        '2a8648ce3d040303',
+        '2a8648ce3d040304',
+        '608648016503040309',
+        '60864801650304030a',
+        '60864801650304030b',
+        '60864801650304030c',
+    )
+)
+# Like OpenJDK, infer the P-256, P-384, or P-521 group order from the ECDSA signature length.
+ECDSA_ORDERS = (
+    (range(68, 73), int('FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551', 16)),
+    (
+        range(100, 105),
+        int('FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFC7634D81F4372DDF581A0DB248B0A77AECEC196ACCC52973', 16),
+    ),
+    (
+        range(135, 140),
+        int(
+            '01FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF'
+            'FA51868783BF2F966B7FCC0148F709A5D03BB5C9B8899C47AEBB6FB71E91386409',
+            16,
+        ),
+    ),
+)
 
 
 @dataclass(frozen=True)
@@ -66,18 +97,137 @@ class JavaRuntime:
     version: str
 
 
+def derElement(data: bytes, offset: int = 0) -> tuple[int, bytes, int]:
+    """
+    Return the tag, contents, and end offset of the definite-length DER element at offset.
+    """
+    if offset + 2 > len(data):
+        raise ValueError('Truncated DER element in the bundled policy.')
+
+    tag, length = data[offset], data[offset + 1]
+    start = offset + 2
+    if length & 0x80:
+        size = length & 0x7F
+        if not 1 <= size <= 4 or start + size > len(data):
+            raise ValueError('Unsupported DER length in the bundled policy.')
+
+        length = int.from_bytes(data[start:start + size], 'big')
+        start += size
+
+    end = start + length
+    if end > len(data):
+        raise ValueError('Truncated DER element in the bundled policy.')
+
+    return tag, data[start:end], end
+
+
+def derElements(contents: bytes) -> list[bytes]:
+    """
+    Split DER contents into the complete encodings of their elements.
+    """
+    elements = []
+    offset = 0
+    while offset < len(contents):
+        _, _, end = derElement(contents, offset)
+        elements.append(contents[offset:end])
+        offset = end
+
+    return elements
+
+
+def derEncode(tag: int, contents: bytes) -> bytes:
+    """
+    Encode contents as a DER element, using the shortest length form.
+    """
+    if len(contents) < 0x80:
+        return bytes([tag, len(contents)]) + contents
+
+    size = (len(contents).bit_length() + 7) // 8
+    return bytes([tag, 0x80 | size]) + len(contents).to_bytes(size, 'big') + contents
+
+
+def alternateAlgorithm(algorithm: bytes) -> bytes:
+    """
+    Return the signature AlgorithmIdentifier with NULL parameters if it has none, or with no parameters otherwise.
+
+    The JVM treats NULL and absent parameters as equal, so either form still matches the signed inner algorithm.
+    """
+    tag, contents, _ = derElement(algorithm)
+    elements = derElements(contents)
+    if tag != 0x30 or not elements or elements[0][0] != 0x06:
+        raise ValueError('Unsupported certificate signature algorithm in the bundled policy.')
+
+    return derEncode(0x30, elements[0] + (b'\x05\x00' if len(elements) == 1 else b''))
+
+
+def alternateSignature(signature: bytes) -> bytes:
+    """
+    Return the ECDSA signatureValue with (r, s) replaced by (r, n - s), which verifies the same way.
+
+    The certificate does not contain its issuer's key, so infer the curve from the signature length.
+    Reject other lengths rather than omit the alternate encoding.
+    """
+    tag, contents, _ = derElement(signature)
+    if tag != 0x03 or contents[:1] != b'\x00':
+        raise ValueError('Unsupported ECDSA signature in the bundled policy.')
+
+    value = contents[1:]
+    tag, sequence, end = derElement(value)
+    integers = derElements(sequence)
+    if tag != 0x30 or end != len(value) or len(integers) != 2 or any(integer[0] != 0x02 for integer in integers):
+        raise ValueError('Unsupported ECDSA signature in the bundled policy.')
+
+    order = next((order for lengths, order in ECDSA_ORDERS if len(value) in lengths), None)
+    if order is None:
+        raise ValueError(f'Unrecognized ECDSA signature length in the bundled policy: {len(value)}')
+
+    alternate = -int.from_bytes(derElement(integers[1])[1], 'big', signed=True) % order
+    integer = derEncode(0x02, alternate.to_bytes(alternate.bit_length() // 8 + 1, 'big'))
+    return derEncode(0x03, b'\x00' + derEncode(0x30, integers[0] + integer))
+
+
+def certificateEncodings(certificate: bytes) -> list[bytes]:
+    """
+    Return the certificate's DER encoding and the alternate encodings that OpenJDK also blocks.
+
+    The issuer signs only tbsCertificate. Like OpenJDK's BlockedCertsConverter, cover both forms of the
+    outer signature algorithm's parameters and, for ECDSA, both (r, s) and (r, n - s) signatures.
+    """
+    tag, contents, end = derElement(certificate)
+    elements = derElements(contents)
+    if tag != 0x30 or end != len(certificate) or len(elements) != 3:
+        raise ValueError('Unsupported certificate in the bundled policy.')
+
+    tbsCertificate, algorithm, signature = elements
+    algorithms = [algorithm, alternateAlgorithm(algorithm)]
+    signatures = [signature]
+    algorithmOid = derElement(derElement(algorithm)[1])[1]
+    if algorithmOid in ECDSA_ALGORITHMS:
+        signatures.append(alternateSignature(signature))
+
+    encodings = [derEncode(0x30, tbsCertificate + option + value) for option in algorithms for value in signatures]
+    if encodings[0] != certificate:
+        raise ValueError('Bundled policy certificates must be DER encoded.')
+
+    return encodings
+
+
 def certificateFingerprints(bundle: str) -> list[str]:
     """
-    Derive uppercase SHA-256 certificate fingerprints from the reviewed PEM bundle.
+    Derive uppercase SHA-256 fingerprints of each certificate in the reviewed PEM bundle and its alternate encodings.
 
-    Trust the checked-in policy's format and allow its size to change. Hash each certificate's
-    DER bytes, not its public key; reject an empty policy rather than report protection from it.
+    Trust the checked-in policy's format and allow its size to change. Hash each encoding's
+    bytes, not its public key; reject an empty policy rather than report protection from it.
     """
     certificates = re.findall(r'-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----', bundle, re.DOTALL)
     if not certificates:
         raise ValueError('No certificates found in the bundled policy.')
 
-    return [hashlib.sha256(base64.b64decode(certificate)).hexdigest().upper() for certificate in certificates]
+    return [
+        hashlib.sha256(encoding).hexdigest().upper()
+        for certificate in certificates
+        for encoding in certificateEncodings(base64.b64decode(certificate))
+    ]
 
 
 def blockedFingerprints(content: bytes) -> set[str]:
