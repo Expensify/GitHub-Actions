@@ -22,22 +22,26 @@ jobs:
       - &checkForChangedFiles
         name: Check whether the PR changes files this job checks
         id: changes
-        shell: bash
         run: |
-          # GitHub returns at most 3,000 files, even with pagination.
-          if (( EXPECTED_CHANGED_FILES >= 3000 )); then
-            HAS_CHANGES=true
-          elif ! HAS_CHANGES="$(
-            gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" --jq 'map(.filename)' |
-              jq -s --arg expected "$EXPECTED_CHANGED_FILES" --arg pattern "$CHANGED_FILES_PATTERN" '
-                add // [] |
-                ((length | tostring) != $expected) or any(.[]; test($pattern))
-              '
-          )"; then
-            echo "::warning::Could not check the PR's changed files, so validation will run anyway"
-            HAS_CHANGES=true
+          canSkipValidation() {
+            # GitHub returns at most 3,000 files, even with pagination.
+            if (( EXPECTED_CHANGED_FILES >= 3000 )); then
+              return 1
+            fi
+
+            local filePages listedFileCount matchingFiles
+            filePages="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" --jq 'map(.filename)')" || return 1
+            listedFileCount="$(jq -s 'flatten(1) | length' <<< "$filePages")" || return 1
+            matchingFiles="$(jq -r --arg pattern "$CHANGED_FILES_PATTERN" '.[] | select(test($pattern))' <<< "$filePages")" || return 1
+
+            [[ "$listedFileCount" == "$EXPECTED_CHANGED_FILES" && -z "$matchingFiles" ]]
+          }
+
+          if canSkipValidation; then
+            echo "HAS_CHANGES=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "HAS_CHANGES=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "HAS_CHANGES=$HAS_CHANGES" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
