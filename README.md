@@ -10,11 +10,11 @@ Expensify has multiple repositories that use the same GitHub Actions workflows. 
 
 Enabled org-wide through GitHub rulesets. On pull requests, it validates action and workflow schemas and runs actionlint.
 
-Rulesets ignore `paths` filters, so each job's first step lists the pull request's files through the API with `pull-requests: read`. When none of the files that job checks were added or changed, the job's remaining steps are skipped without checking out the repository. If the files can't be listed, the job runs anyway.
+Rulesets ignore `paths` filters. For pull requests targeting the default branch, each job compares the event's base and head SHAs with `contents: read`. It skips checkout only when the comparison accounts for every changed file and no relevant path changed, including both sides of renames. At 300 files (the [comparison API limit](https://docs.github.com/en/rest/commits/commits#compare-two-commits)) or on an API error, validation runs. Other base branches always get validation because retargeting a pull request does not trigger a ruleset run.
 
 ### `validateImmutableActionRefs.yml`
 
-Enabled org-wide through GitHub rulesets. On pull requests, it checks that action references are pinned to immutable refs. Like the jobs in `validateActions.yml`, it skips its remaining steps when the pull request doesn't add or change a workflow or action file.
+Enabled org-wide through GitHub rulesets. On pull requests, it checks that action references are pinned to immutable refs. It uses the same skip conditions as `validateActions.yml` for workflow and action files.
 
 ### `npmPublish.yml`
 
