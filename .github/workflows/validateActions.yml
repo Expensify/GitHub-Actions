@@ -18,30 +18,35 @@ jobs:
       CHANGED_FILES_PATTERN: '^\.github/workflows/.+\.ya?ml$|(^|/)action\.ya?ml$'
     steps:
       # Rulesets ignore `paths` filters, so this step lists the PR's files through the API and the steps after it are
-      # skipped when none of them match the job's CHANGED_FILES_PATTERN. The other job reuses it through the anchor.
+      # skipped only when the list is complete and none of the paths match the job's CHANGED_FILES_PATTERN.
       - &checkForChangedFiles
         name: Check whether the PR changes files this job checks
         id: changes
         run: |
-          # Deleted files count too, because removing an action or the actionlint config can break the files that remain
-          if ! CHANGED_FILES="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[] | .filename | select(test(env.CHANGED_FILES_PATTERN))')"; then
-            echo "::warning::Could not list the PR's files, so this check will run anyway"
-            echo "HAS_CHANGES=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if [[ -n "$CHANGED_FILES" ]]; then
+          HAS_CHANGES=true
+          # GitHub returns at most 3,000 files, even with pagination.
+          if [[ ! "$EXPECTED_CHANGED_FILES" =~ ^[0-9]+$ ]] || (( EXPECTED_CHANGED_FILES >= 3000 )); then
+            echo "::warning::The PR's changed-file count is unavailable or at least 3,000, so this check will run anyway"
+          elif ! FILE_PAGES="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" --jq 'map(.filename)')" ||
+               ! LISTED_FILE_COUNT="$(jq -s 'map(length) | add // 0' <<< "$FILE_PAGES")" ||
+               [[ "$LISTED_FILE_COUNT" != "$EXPECTED_CHANGED_FILES" ]]; then
+            echo "::warning::Could not list all of the PR's changed files, so this check will run anyway"
+          # Deleted files count too, because removing an action or the actionlint config can break the files that remain.
+          elif ! CHANGED_FILES="$(jq -r --arg pattern "$CHANGED_FILES_PATTERN" '.[] | select(test($pattern))' <<< "$FILE_PAGES")"; then
+            echo "::warning::Could not filter the PR's changed files, so this check will run anyway"
+          elif [[ -n "$CHANGED_FILES" ]]; then
             echo "Changed files:"
             echo "$CHANGED_FILES"
-            echo "HAS_CHANGES=true" >> "$GITHUB_OUTPUT"
           else
             echo "No files this job checks were changed, so the check is skipped"
-            echo "HAS_CHANGES=false" >> "$GITHUB_OUTPUT"
+            HAS_CHANGES=false
           fi
+          echo "HAS_CHANGES=$HAS_CHANGES" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
 
       # Inline checkouts let actions.lock pin actions/checkout directly instead of this repo's moving main branch.
       # v7.0.0
