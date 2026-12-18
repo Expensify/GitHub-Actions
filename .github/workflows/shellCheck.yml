@@ -14,6 +14,8 @@ jobs:
       - name: Checkout
         # 4.2.2
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
 
       - name: Lint shell scripts with ShellCheck
         run: ./scripts/shellCheck.sh

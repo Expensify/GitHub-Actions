@@ -53,6 +53,7 @@ jobs:
         with:
           repository: Expensify/GitHub-Actions
           path: GitHub-Actions
+          persist-credentials: false
 
       # v6.4.0
       - name: Setup Node

@@ -43,6 +43,7 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           path: .github/actions/under-test
+          persist-credentials: false
 
       - name: Set up Java
         # v5.2.0
@@ -89,6 +90,7 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
           path: .github/actions/under-test
+          persist-credentials: false
 
       - name: Install another JDK
         id: other-java
