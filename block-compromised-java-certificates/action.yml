@@ -1,10 +1,14 @@
 name: Block compromised Java certificates
-description: Patch and verify the selected JVM's certificate blocklist before Java network operations
+description: Patch the selected JVM's certificate blocklist and optionally remove distrusted roots before Java network operations
 
 inputs:
   java-home:
     description: JDK or JRE to protect; defaults to JAVA_HOME set by actions/setup-java
     required: false
+  remove-compromised-roots:
+    description: Remove the four roots OpenJDK removed from a writable, JVM-local cacerts
+    required: false
+    default: 'false'
   restrict-gradle:
     description: Restrict Gradle to the protected JDK; JAVA_HOME must select the same JDK
     required: false
@@ -25,6 +29,23 @@ runs:
         if os.environ.get("BLOCKLIST_JAVA_HOME"):
             sys.argv += ["--java-home", os.environ["BLOCKLIST_JAVA_HOME"]]
         runpy.run_path(script, run_name="__main__")
+      env:
+        BLOCKLIST_ACTION_PATH: ${{ github.action_path }}
+        BLOCKLIST_JAVA_HOME: ${{ inputs.java-home }}
+
+    - name: Remove compromised Java roots
+      if: ${{ inputs.remove-compromised-roots == 'true' }}
+      shell: python
+      run: |
+        import os
+        import subprocess
+        import sys
+
+        script = os.path.join(os.environ["BLOCKLIST_ACTION_PATH"], "..", "scripts", "removeCompromisedJavaRoots.py")
+        command = [sys.executable, script, "--apply"]
+        if os.environ.get("BLOCKLIST_JAVA_HOME"):
+            command += ["--java-home", os.environ["BLOCKLIST_JAVA_HOME"]]
+        sys.exit(subprocess.call(command))
       env:
         BLOCKLIST_ACTION_PATH: ${{ github.action_path }}
         BLOCKLIST_JAVA_HOME: ${{ inputs.java-home }}

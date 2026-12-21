@@ -11,6 +11,7 @@ Patch the selected JVM's certificate blocklist **after Java setup/cache restorat
 # If using gradle/actions/setup-gradle, run it here so its cache restoration finishes first.
 - uses: Expensify/GitHub-Actions/block-compromised-java-certificates@main
   with:
+    remove-compromised-roots: 'true'
     restrict-gradle: 'true'
 
 - run: ./gradlew build
@@ -33,6 +34,19 @@ The JVM blocks a certificate by the SHA-256 hash of its exact bytes. The issuer'
 - For an ECDSA signature `(r, s)`, with `(r, n - s)` instead, which verifies the same way.
 
 That makes 2 fingerprints for each RSA-signed certificate and 4 for each ECDSA-signed certificate. A hash blocklist cannot list every possible encoding of a certificate, so it does not replace removing the compromised roots from the trust store, as current JDKs do.
+
+## Remove distrusted roots from `cacerts`
+
+For a JDK provisioned for the job, set `remove-compromised-roots: 'true'` to apply the same root removal as [OpenJDK](https://github.com/openjdk/jdk/commit/8e492bf50b8ef7b61090178c905c70ddaae8328f). The default is `'false'`. The action matches these four certificates by SHA-256 fingerprint, regardless of their keystore aliases:
+
+- AAA Certificate Services
+- emSign ECC Root CA - G3
+- emSign Root CA - G1
+- emSign Root CA - G2
+
+The step uses the selected JVM's `keytool` and the default `cacerts` password (`changeit`). It checks that all other certificates are preserved before replacing the store. If the four certificates are already absent, it leaves the store untouched. The action fails if the store can't be read or still needs removal but can't be updated. For a shared, OS-managed trust store, apply the root update through the OS packages. Root removal does not request `sudo`.
+
+To inspect a selected JVM locally, run `python3 scripts/removeCompromisedJavaRoots.py --java-home /path/to/jdk` from the repository root. Add `--apply` to remove the matching entries. Restart existing JVMs that loaded the trust store. This step covers `cacerts`; manage custom Java trust stores separately.
 
 ## Gradle builds
 
