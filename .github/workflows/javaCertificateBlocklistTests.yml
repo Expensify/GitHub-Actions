@@ -6,9 +6,11 @@ on:
     paths:
       - 'block-compromised-java-certificates/**'
       - 'scripts/blockCompromisedJavaCertificates.py'
+      - 'scripts/removeCompromisedJavaRoots.py'
       - 'scripts/restrictGradleJava.py'
       - 'tests/fixtures/java-blocklist/**'
       - 'tests/fixtures/gradle-blocklist/**'
+      - 'tests/python/test_remove_compromised_java_roots.py'
       - '.github/workflows/javaCertificateBlocklistTests.yml'
 
 permissions:
@@ -72,6 +74,10 @@ jobs:
           result=$(python3 scripts/blockCompromisedJavaCertificates.py --apply)
           echo "$result"
           grep -F 'already-protected:' <<< "$result"
+
+      - name: Verify root removal on a disposable trust store
+        if: ${{ matrix.distribution == 'temurin' && (matrix.java == '8' || matrix.java == '21') }}
+        run: TEST_JAVA_ROOTS_HOME="$JAVA_HOME" python3 -m unittest discover -s tests/python -p test_remove_compromised_java_roots.py -v
 
   verify-gradle:
     name: Restricted Gradle ${{ matrix.gradle }}
