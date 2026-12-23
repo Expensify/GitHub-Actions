@@ -9,7 +9,7 @@
   "scripts": {
     "fmt": "oxfmt --write .",
     "lint": "eslint .",
-    "typecheck": "tsgo --noEmit -p tsconfig.json",
+    "typecheck": "tsrs --noEmit -p tsconfig.json",
     "verify-peer-review": "tsx scripts/verifyPeerReview.ts",
     "test": "tsx --test tests/*.test.ts"
   },
@@ -21,11 +21,11 @@
     "@octokit/request-error": "^7.0.0",
     "@octokit/rest": "^22.0.1",
     "expensify-common": "2.0.232",
+    "tsrs": "7.1.0",
     "tsx": "^4.22.5"
   },
   "devDependencies": {
     "@types/node": "^25.9.4",
-    "@typescript/native-preview": "7.0.0-dev.20260702.3",
     "eslint": "^9.39.4",
     "eslint-config-expensify": "^4.0.6",
     "lefthook": "2.1.9",
