@@ -1,0 +1,35 @@
+name: Set up an OpenAI token
+description: Trade the job's GitHub token for a short-lived OpenAI token, save it to a file, and renew it until the job ends
+
+inputs:
+  service-account-id:
+    description: OpenAI service account to act as
+    required: true
+  identity-provider-id:
+    description: OpenAI workload identity provider that trusts GitHub Actions
+    required: true
+  audience:
+    description: Audience configured on the OpenAI workload identity provider
+    required: false
+    default: https://api.openai.com/v1
+
+outputs:
+  token-file:
+    description: File holding the current OpenAI token. Read it for every request, because its contents change.
+    value: ${{ steps.setup.outputs.token-file }}
+  renewal-log:
+    description: Log of the background renewals, for debugging. It never contains a token.
+    value: ${{ steps.setup.outputs.renewal-log }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up an OpenAI token
+      id: setup
+      shell: bash
+      run: python3 "$SETUP_ACTION_PATH/../scripts/setupOpenAIToken.py"
+      env:
+        SETUP_ACTION_PATH: ${{ github.action_path }}
+        OPENAI_SERVICE_ACCOUNT_ID: ${{ inputs.service-account-id }}
+        OPENAI_IDENTITY_PROVIDER_ID: ${{ inputs.identity-provider-id }}
+        OPENAI_AUDIENCE: ${{ inputs.audience }}
