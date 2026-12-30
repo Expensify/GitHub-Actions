@@ -6,12 +6,8 @@ inputs:
     description: OpenAI service account to act as
     required: true
   identity-provider-id:
-    description: OpenAI workload identity provider that trusts GitHub Actions
+    description: OpenAI workload identity provider that trusts GitHub Actions. Its audience must be https://api.openai.com/v1.
     required: true
-  audience:
-    description: Audience configured on the OpenAI workload identity provider
-    required: false
-    default: https://api.openai.com/v1
 
 outputs:
   token-file:
@@ -32,4 +28,3 @@ runs:
         SETUP_ACTION_PATH: ${{ github.action_path }}
         OPENAI_SERVICE_ACCOUNT_ID: ${{ inputs.service-account-id }}
         OPENAI_IDENTITY_PROVIDER_ID: ${{ inputs.identity-provider-id }}
-        OPENAI_AUDIENCE: ${{ inputs.audience }}

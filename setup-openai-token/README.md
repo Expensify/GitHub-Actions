@@ -24,17 +24,21 @@ steps:
     run: curl --silent https://api.openai.com/v1/models --header "Authorization: Bearer $(cat "$TOKEN_FILE")"
     env:
       TOKEN_FILE: ${{ steps.openai.outputs.token-file }}
+
+  # Renewals run in the background, so this is the only place a failed one shows up.
+  - name: Show OpenAI token renewals
+    if: always() && steps.openai.outputs.renewal-log
+    run: cat "${{ steps.openai.outputs.renewal-log }}"
 ```
 
 The service account needs a mapping in OpenAI that matches the workflow.
 
 ## Inputs
 
-| Input                  | Required | Default                     | Description                                                 |
-| ---------------------- | -------- | --------------------------- | ----------------------------------------------------------- |
-| `service-account-id`   | Yes      |                             | OpenAI service account to act as                            |
-| `identity-provider-id` | Yes      |                             | OpenAI workload identity provider that trusts GitHub Actions |
-| `audience`             | No       | `https://api.openai.com/v1` | Audience configured on that provider                        |
+| Input                  | Required | Description                                                                                                 |
+| ---------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `service-account-id`   | Yes      | OpenAI service account to act as                                                                            |
+| `identity-provider-id` | Yes      | OpenAI workload identity provider that trusts GitHub Actions. Its audience must be `https://api.openai.com/v1` |
 
 This repository is public, so pass the IDs from the calling workflow and don't add them here.
 

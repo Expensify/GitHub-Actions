@@ -18,6 +18,7 @@ import urllib.request
 from pathlib import Path
 from typing import Dict, Optional
 
+OPENAI_AUDIENCE = 'https://api.openai.com/v1'
 OPENAI_TOKEN_URL = 'https://auth.openai.com/oauth/token'
 REQUEST_TIMEOUT_SECONDS = 20
 RETRY_DELAY_SECONDS = 5
@@ -44,7 +45,7 @@ def requestJSON(service: str, url: str, headers: Dict[str, str], body: Optional[
     except urllib.error.HTTPError as error:
         try:
             reason = json.loads(error.read())['error']['message']
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
             reason = 'no explanation given'
         raise TokenError(f'{service} returned {error.code}: {reason}', isRetryable=error.code == 429 or error.code >= 500) from None
     except ValueError:
@@ -57,7 +58,7 @@ def saveNewToken(tokenFile: Path) -> float:
     """
     Get a new OpenAI token, swap it into the file, and return how many seconds it lasts.
     """
-    audience = urllib.parse.quote(os.environ['OPENAI_AUDIENCE'], safe='')
+    audience = urllib.parse.quote(OPENAI_AUDIENCE, safe='')
     githubResponse = requestJSON(
         'GitHub',
         f"{os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']}&audience={audience}",
@@ -83,17 +84,20 @@ def renewForever(tokenFile: Path, lifetime: float) -> None:
     """
     Replace the token halfway through its life until the runner stops this process at the end of the job.
     """
+    delay = lifetime / 2
     while True:
-        time.sleep(lifetime / 2)
-        while True:
-            try:
-                lifetime = saveNewToken(tokenFile)
-                print(f'{time.strftime("%H:%M:%S")} Renewed the OpenAI token. It lasts {lifetime:.0f} seconds.', flush=True)
-                break
-            except (TokenError, KeyError, ValueError, OSError) as error:
-                # The current token may still have time left, so keep trying rather than leaving the job without one.
-                print(f'{time.strftime("%H:%M:%S")} Could not renew the OpenAI token: {error}', flush=True)
-                time.sleep(RETRY_DELAY_SECONDS)
+        time.sleep(delay)
+        try:
+            lifetime = saveNewToken(tokenFile)
+            delay = lifetime / 2
+            message = f'Renewed the OpenAI token. It lasts {lifetime:.0f} seconds.'
+        # Stopping would leave the job without a token, and the current one may still have time left, so retry after any failure.
+        except Exception as error:
+            delay = RETRY_DELAY_SECONDS
+            # Other errors can quote the request, including its token, so only name their type.
+            reason = error if isinstance(error, TokenError) else type(error).__name__
+            message = f'Could not renew the OpenAI token: {reason}'
+        print(f'{time.strftime("%H:%M:%S")} {message}', flush=True)
 
 
 def main() -> None:

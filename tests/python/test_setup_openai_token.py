@@ -36,8 +36,10 @@ class SetupOpenAITokenTests(unittest.TestCase):
                 requests.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
                 self.respond(*openAIResponses.pop(0))
 
-            def respond(self, status, body):
+            def respond(self, status, body, headers={}):
                 self.send_response(status)
+                for name, value in headers.items():
+                    self.send_header(name, value)
                 self.end_headers()
                 self.wfile.write(json.dumps(body).encode())
 
@@ -56,7 +58,6 @@ class SetupOpenAITokenTests(unittest.TestCase):
         environment = {
             'ACTIONS_ID_TOKEN_REQUEST_URL': f'{url}/github?version=1',
             'ACTIONS_ID_TOKEN_REQUEST_TOKEN': 'request-token',
-            'OPENAI_AUDIENCE': 'https://api.openai.com/v1',
             'OPENAI_IDENTITY_PROVIDER_ID': 'idp_test',
             'OPENAI_SERVICE_ACCOUNT_ID': 'user-test',
             'RUNNER_TEMP': temporary.name,
@@ -121,15 +122,21 @@ class SetupOpenAITokenTests(unittest.TestCase):
 
         self.startProcess.assert_called_once()
 
-    def testRenewalAfterFailedAttempt(self):
+    def testRenewalAfterFailedAttempts(self):
         tokenFile = Path(os.environ['RUNNER_TEMP']) / 'token'
         tokenFile.write_text('first-token')
-        self.openAIResponses += [(401, {'error': {'message': 'Not now.'}}), (200, {'access_token': 'second-token', 'expires_in': 100})]
+        self.openAIResponses += [
+            (401, {'error': {'message': 'Not now.'}}),
+            # A gateway error whose connection drops partway through the body
+            (502, {}, {'Content-Length': '1000'}),
+            (200, None),
+            (200, {'access_token': 'second-token', 'expires_in': 100}),
+        ]
         tokensWhileWaiting = []
 
         def sleep(seconds):
             tokensWhileWaiting.append((seconds, tokenFile.read_text()))
-            if len(tokensWhileWaiting) == 3:
+            if len(tokensWhileWaiting) == 5:
                 raise KeyboardInterrupt
 
         self.sleep.side_effect = sleep
@@ -137,7 +144,7 @@ class SetupOpenAITokenTests(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             subject.renewForever(tokenFile, 300)
 
-        self.assertEqual(tokensWhileWaiting, [(150, 'first-token'), (subject.RETRY_DELAY_SECONDS, 'first-token'), (50, 'second-token')])
+        self.assertEqual(tokensWhileWaiting, [(150, 'first-token'), *[(subject.RETRY_DELAY_SECONDS, 'first-token')] * 3, (50, 'second-token')])
         self.assertNotIn('second-token', self.printed.getvalue())
 
 
