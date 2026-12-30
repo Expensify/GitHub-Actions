@@ -1,5 +1,5 @@
 name: Set up an OpenAI token
-description: Trade the job's GitHub token for a short-lived OpenAI token, save it to a file, and renew it until the job ends
+description: Use the job's GitHub token to get a short-lived OpenAI token, save it to a file, and renew it until the job ends
 
 inputs:
   service-account-id:

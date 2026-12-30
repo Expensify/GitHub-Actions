@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Trade this job's GitHub token for a short-lived OpenAI token, save it to a file, and keep that file fresh.
+Use this job's GitHub token to get a short-lived OpenAI token, save it to a file, and keep that file fresh.
 
 OpenAI's token expires when GitHub's does, which can be sooner than the job ends, so a background process
 replaces it halfway through its life. Tokens are never printed, because GitHub can only mask secrets it knows about.

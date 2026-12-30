@@ -1,6 +1,6 @@
 # setup-openai-token
 
-Composite action that lets a job call OpenAI without a stored API key. It trades the job's GitHub token for a short-lived OpenAI token through [workload identity federation](https://developers.openai.com/api/docs/guides/workload-identity-federation/github-actions), and saves it to a file.
+Composite action that lets a job call OpenAI without a stored API key. It proves the job's identity to OpenAI with a GitHub token, gets back a short-lived OpenAI token through [workload identity federation](https://developers.openai.com/api/docs/guides/workload-identity-federation/github-actions), and saves that to a file.
 
 OpenAI's token expires when GitHub's does, currently after 5 minutes, so the action replaces the file's contents halfway through each token's life until the job ends. **Read the file for every request** instead of loading it once.
 
