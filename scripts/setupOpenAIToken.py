@@ -72,12 +72,16 @@ def saveNewToken(tokenFile: Path) -> float:
         'service_account_id': os.environ['OPENAI_SERVICE_ACCOUNT_ID'],
     })
 
+    # Read both values first, so a response missing either one leaves the current token alone and no stray file behind.
+    token = openAIResponse['access_token']
+    lifetime = float(openAIResponse['expires_in'])
+
     # mkstemp makes the file readable only by this user, and replacing the old file in one move means a reader never sees part of a token.
     descriptor, newFile = tempfile.mkstemp(dir=tokenFile.parent)
     with os.fdopen(descriptor, 'w') as output:
-        output.write(openAIResponse['access_token'])
+        output.write(token)
     os.replace(newFile, tokenFile)
-    return float(openAIResponse['expires_in'])
+    return lifetime
 
 
 def renewForever(tokenFile: Path, lifetime: float) -> None:
@@ -86,7 +90,8 @@ def renewForever(tokenFile: Path, lifetime: float) -> None:
     """
     delay = lifetime / 2
     while True:
-        time.sleep(delay)
+        # A lifetime of zero or less must not crash this process or make it loop without pausing.
+        time.sleep(max(delay, RETRY_DELAY_SECONDS))
         try:
             lifetime = saveNewToken(tokenFile)
             delay = lifetime / 2

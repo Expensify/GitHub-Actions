@@ -122,7 +122,7 @@ class SetupOpenAITokenTests(unittest.TestCase):
 
         self.startProcess.assert_called_once()
 
-    def testRenewalAfterFailedAttempts(self):
+    def testRenewalAfterBadResponses(self):
         tokenFile = Path(os.environ['RUNNER_TEMP']) / 'token'
         tokenFile.write_text('first-token')
         self.openAIResponses += [
@@ -130,13 +130,17 @@ class SetupOpenAITokenTests(unittest.TestCase):
             # A gateway error whose connection drops partway through the body
             (502, {}, {'Content-Length': '1000'}),
             (200, None),
+            (200, {'expires_in': 100}),
+            (200, {'access_token': 'token-without-lifetime'}),
             (200, {'access_token': 'second-token', 'expires_in': 100}),
+            (200, {'access_token': 'expired-token', 'expires_in': -10}),
+            (200, {'access_token': 'third-token', 'expires_in': 0}),
         ]
         tokensWhileWaiting = []
 
         def sleep(seconds):
             tokensWhileWaiting.append((seconds, tokenFile.read_text()))
-            if len(tokensWhileWaiting) == 5:
+            if len(tokensWhileWaiting) == 9:
                 raise KeyboardInterrupt
 
         self.sleep.side_effect = sleep
@@ -144,7 +148,14 @@ class SetupOpenAITokenTests(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             subject.renewForever(tokenFile, 300)
 
-        self.assertEqual(tokensWhileWaiting, [(150, 'first-token'), *[(subject.RETRY_DELAY_SECONDS, 'first-token')] * 3, (50, 'second-token')])
+        self.assertEqual(tokensWhileWaiting, [
+            (150, 'first-token'),
+            *[(subject.RETRY_DELAY_SECONDS, 'first-token')] * 5,
+            (50, 'second-token'),
+            (subject.RETRY_DELAY_SECONDS, 'expired-token'),
+            (subject.RETRY_DELAY_SECONDS, 'third-token'),
+        ])
+        self.assertEqual(list(tokenFile.parent.iterdir()), [tokenFile])
         self.assertNotIn('second-token', self.printed.getvalue())
 
 
