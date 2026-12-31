@@ -140,6 +140,18 @@ Restores Composer download caches and optionally runs `composer install`. See [s
     dev: false
 ```
 
+### `setup-openai-token`
+
+Gives a job a short-lived OpenAI token instead of a stored API key, and renews it until the job ends. See [setup-openai-token/README.md](./setup-openai-token/README.md) for details.
+
+```yml
+- name: Set up an OpenAI token
+  uses: Expensify/GitHub-Actions/setup-openai-token@main
+  with:
+    service-account-id: user-...
+    identity-provider-id: idp_...
+```
+
 ### `block-compromised-java-certificates`
 
 Protect the JVM selected by `actions/setup-java` before Java network operations, including on JDK cache hits. The same dependency-free Python script can discover and patch Java installations on developer laptops. See [usage](./block-compromised-java-certificates/README.md).
